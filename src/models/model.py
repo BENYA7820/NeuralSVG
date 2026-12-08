@@ -10,6 +10,7 @@ import torch
 from torch import nn
 from torch import Tensor
 
+from src.models.painter_direct import PainterDirect
 from src.configs.train_config import TrainConfig
 from src.models.painter_nerf import PainterNerf
 
@@ -47,9 +48,10 @@ class SketchModel(nn.Module):
         self._load_checkpoint(checkpoint_path)
 
     def _initialize_renderer(self) -> PainterNerf:
-        """Initialize and configure the PainterNerf renderer."""
-        logger.debug("Initializing neural renderer")
-        renderer = PainterNerf(cfg=self.cfg, device=self.device)
+        renderer = PainterDirect(
+            cfg=self.cfg,
+            device=self.device
+        )
         return renderer.to(self.device)
 
     def _load_checkpoint(self, checkpoint_path: Optional[Path] = None) -> None:

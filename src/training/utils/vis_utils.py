@@ -18,12 +18,26 @@ from src.configs.train_config import TrainConfig
 
 def tensor2im(var: Tensor) -> Image.Image:
     """Convert tensor to PIL image."""
-    var = var.clone()
-    var = var.cpu().detach().transpose(0, 2).transpose(0, 1).numpy()
-    var[var < 0] = 0
-    var[var > 1] = 1
-    var *= 255
-    return Image.fromarray(var.astype("uint8"))
+
+    var = var.detach().cpu()
+
+    # Remove batch dimension if present
+    if var.ndim == 4 and var.shape[0] == 1:
+        var = var.squeeze(0)
+
+    # Validate image dimensions
+    if var.ndim != 3:
+        raise ValueError(
+            f"Unexpected image shape: {var.shape}"
+        )
+
+    # CHW -> HWC
+    var = var.permute(1, 2, 0)
+
+    var = var.clamp(0, 1)
+    var = (var * 255).to(torch.uint8).numpy()
+
+    return Image.fromarray(var)
 
 
 @coach_utils.nameit

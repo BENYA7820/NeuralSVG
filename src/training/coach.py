@@ -89,13 +89,19 @@ class Coach:
         """
         if self.cfg.optim.pretrain:
             self.max_steps = self.cfg.steps.max_steps_pretrain
-            self.scheduler_type = self.cfg.optim.scheduler_type_pretrain.value
+            scheduler_type = self.cfg.optim.scheduler_type_pretrain
             self.image_interval = self.cfg.steps.image_interval_pretrain
+
         else:
             self.max_steps = self.cfg.steps.max_steps
-            self.scheduler_type = self.cfg.optim.scheduler_type.value
+            scheduler_type = self.cfg.optim.scheduler_type
             self.image_interval = self.cfg.steps.image_interval
 
+        self.scheduler_type = (
+            scheduler_type.value
+            if hasattr(scheduler_type, "value")
+            else scheduler_type
+        )
     @coach_utils.nameit
     def train(self) -> SketchModel:
         """
@@ -214,6 +220,11 @@ class Coach:
                 self.clip_grads_colors()
 
             self.optimizer.step()
+            
+            with torch.no_grad():
+                self.model.renderer.mlp["colors"].clamp_(
+                    0.0, 1.0
+                )
             self.optimizer.zero_grad()
 
             self.scheduler.step()
@@ -237,7 +248,7 @@ class Coach:
 
                 wandb.log(loss_dict, step=self.train_step)
 
-            if self.time_to(self.image_interval):
+            if self.train_step in {200, 500, 800, 1000, 1500, 2000,3000}:
                 self.model.renderer.mlp.eval()
                 all_sketches = []
                 for truncation_idx in self.cfg.log.visualization_truncation_idxs:
@@ -322,10 +333,18 @@ class Coach:
                         wandb_title="aspect_ratio",
                         titles=titles,
                     )
+                with torch.no_grad():
+                    self.model.renderer.get_image(
+                        truncation_indices=[
+                            self.cfg.data.num_strokes
+                        ]
+                    )
+
+                    self.model.renderer.save_svg(
+                        self.logger.svg_dir,
+                        f"svg_iter_step_{self.train_step}"
+                    )
                 self.model.renderer.mlp.train()
-                self.model.renderer.save_svg(
-                    self.logger.svg_dir, f"svg_iter_step_{self.train_step}"
-                )
 
             if (
                 self.cfg.optim.pretrain
@@ -353,7 +372,15 @@ class Coach:
         # Log final results
         self.checkpoint_me(is_final=True)
         if not self.cfg.optim.pretrain:
-            self.model.renderer.save_svg(self.logger.svg_dir, "final_svg")
+            with torch.no_grad():
+
+                self.model.renderer.get_image(
+                    truncation_indices=[self.cfg.data.num_strokes])
+
+                self.model.renderer.save_svg(
+                    self.logger.svg_dir,
+                    "final_svg"
+                )
         all_sketches = []
         for truncation_idx in self.cfg.log.visualization_truncation_idxs:
             truncation_indices = [truncation_idx]
@@ -847,30 +874,27 @@ class Coach:
 
     @coach_utils.nameit
     def init_optimizer(self) -> torch.optim.Optimizer:
-        """Initialize the optimizer.
 
-        Returns:
-            torch.optim.Optimizer: Initialized optimizer
-
-        Raises:
-            ValueError: If optimizer type is invalid
-        """
-        params = list(self.model.renderer.get_parameters())
-
-        if self.cfg.optim.pretrain:
-            lr = self.cfg.optim.learning_rate_pretrain
-        else:
-            lr = self.cfg.optim.learning_rate
+        renderer = self.model.renderer
 
         optimizer = torch.optim.AdamW(
-            params,
-            lr=lr,
+            [
+                {
+                    "params": [renderer.mlp["points"]],
+                    "lr": 0.5
+                },
+                {
+                    "params": [renderer.mlp["colors"]],
+                    "lr": 0.01
+                }
+            ],
             betas=(0.9, 0.9),
             eps=1e-6,
-            weight_decay=self.cfg.optim.weight_decay,
+            weight_decay=0
         )
 
         return optimizer
+
 
     def init_scheduler(self) -> LRScheduler:
         """Initialize the learning rate scheduler.
@@ -920,39 +944,28 @@ class Coach:
             )
         return scheduler
 
-    def clip_grads_colors(self) -> None:
-        """Apply gradient clipping to color parameters."""
-        if self.cfg.optim.use_clip_grad and not self.cfg.optim.pretrain:
-            params = []
-            if hasattr(self.model.renderer.mlp, "mlp_color"):
-                params += list(
-                    filter(
-                        lambda p: p.requires_grad and p.grad is not None,
-                        self.model.renderer.mlp.mlp_color.parameters(),
-                    )
-                )
-            if len(params) > 0:
-                return torch.nn.utils.clip_grad_norm_(
-                    parameters=params,
-                    max_norm=self.cfg.optim.clip_grad_max_norm_colors,
-                )
+    def clip_grads_points(self):
 
-    def clip_grads_points(self) -> None:
-        """Apply gradient clipping to point parameters."""
-        if self.cfg.optim.use_clip_grad and not self.cfg.optim.pretrain:
-            params = []
-            params += list(
-                filter(
-                    lambda p: p.requires_grad and p.grad is not None,
-                    self.model.renderer.mlp.mlp_points.parameters(),
+        if self.cfg.optim.use_clip_grad:
+
+            torch.nn.utils.clip_grad_norm_(
+                [self.model.renderer.mlp["points"]],
+                max_norm=(
+                    self.cfg.optim.clip_grad_max_norm_points
                 )
             )
 
-            if len(params) > 0:
-                return torch.nn.utils.clip_grad_norm_(
-                    parameters=params,
-                    max_norm=self.cfg.optim.clip_grad_max_norm_points,
+
+    def clip_grads_colors(self):
+
+        if self.cfg.optim.use_clip_grad:
+
+            torch.nn.utils.clip_grad_norm_(
+                [self.model.renderer.mlp["colors"]],
+                max_norm=(
+                    self.cfg.optim.clip_grad_max_norm_colors
                 )
+            )
 
     @coach_utils.nameit
     def calc_loss(

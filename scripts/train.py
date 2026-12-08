@@ -105,25 +105,18 @@ def run_pretraining(cfg: TrainConfig) -> Tuple[Optional[torch.nn.Module], Path]:
 
 
 @pyrallis.wrap()
-def main(cfg: TrainConfig) -> None:
-    """Main training function."""
-    logger.info(f"Starting experiment on host: {socket.gethostname()}")
+def main(cfg: TrainConfig):
+
     seed_everything(cfg.seed)
 
     if cfg.data.generate_target_image:
-        cfg.data.image_path = generate_image_if_needed(cfg)
+        cfg.data.image_path = (
+            generate_image_if_needed(cfg)
+        )
 
-    if cfg.model.checkpoint_path is None:
-        logger.info("No checkpoint provided. Starting pretraining phase.")
-        model, ckpt = run_pretraining(cfg)
-        cfg.model.checkpoint_path = ckpt
-    else:
-        logger.info(f"Using provided checkpoint: {cfg.model.checkpoint_path}")
-        model = None
-
-    logger.info("Starting standard sketching phase")
     cfg.optim.pretrain = False
-    Coach(cfg, model=model).train()
+
+    Coach(cfg).train()
 
 
 if __name__ == "__main__":

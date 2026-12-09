@@ -881,7 +881,7 @@ class Coach:
             [
                 {
                     "params": [renderer.mlp["points"]],
-                    "lr": 0.5
+                    "lr": 3
                 },
                 {
                     "params": [renderer.mlp["colors"]],

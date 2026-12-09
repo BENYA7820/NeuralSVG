@@ -1,7 +1,7 @@
 data:
   image_path: null
   num_segments: 4
-  num_strokes: 32  
+  num_strokes: 1  
   is_closed: true
   radius: 0.15
   text_prompt: "minimalist vector art of a colorful rocket ship, icon, isolated on white background, digital art, trending on artstation."  # Not used if using CLIP loss
@@ -14,13 +14,13 @@ log:
   exp_name: neuralsvg_direct
   exp_root: ./experiments
   log2wandb: false
-  visualization_truncation_idxs: [32]
+  visualization_truncation_idxs: [1]
 
 model:
   mlp_dim: 128
   mlp_num_layers: 2
   text2img_model: SagiPolaczek/stable-diffusion-2-1-base
-  lora_weights: ./lora_weights/lora_weights_sd21b_bg_color.safetensors
+  lora_weights: null
   use_color: true
   use_nested_dropout: false
   nested_dropout_sampling_method: exp_decay

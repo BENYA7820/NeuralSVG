@@ -3,10 +3,6 @@
 This module provides the Coach class that handles the training process,
 including model initialization, optimization, logging, and checkpointing.
 """
-
-import re
-import cv2
-import math
 import numpy as np
 from pathlib import Path
 from typing import Tuple, Dict, Any, Optional, List, Union
@@ -19,10 +15,8 @@ from torch.optim.lr_scheduler import LambdaLR, LRScheduler
 from tqdm import tqdm
 import wandb
 from transformers import get_scheduler
-import time
-
+from src.models.painter_direct import PainterDirect
 from src.configs.train_config import TrainConfig
-from src.models.model import SketchModel
 from src.training.logging.coach_logger import CoachLogger
 from src.training.losses import (
     SDSLoss,
@@ -851,13 +845,12 @@ class Coach:
         save_path = self.checkpoint_dir / f"{save_name}.pt"
         torch.save(save_dict, save_path)
 
-    def init_model(self) -> SketchModel:
-        """Initialize the sketch model.
+    def init_model(self) -> PainterDirect:
+        return PainterDirect(
+            cfg=self.cfg,
+            device=self.device
+        ).to(self.device)
 
-        Returns:
-            SketchModel: Initialized model
-        """
-        return SketchModel(cfg=self.cfg, device=self.device)
 
     @coach_utils.nameit
     def init_losses(self) -> Dict[str, nn.Module]:
@@ -881,7 +874,7 @@ class Coach:
             [
                 {
                     "params": [renderer.mlp["points"]],
-                    "lr": 3
+                    "lr": 0.1
                 },
                 {
                     "params": [renderer.mlp["colors"]],
@@ -997,42 +990,6 @@ class Coach:
 
         return loss, loss_dict
 
-    @coach_utils.nameit
-    def calc_pretrain_loss(
-        self,
-        pred: Tensor,
-        gt: Tensor,
-        shape_color_rgb_alpha: Tensor,
-        gt_shape_color_rgb_alpha: Tensor,
-    ) -> Tuple[Tensor, Dict[str, float]]:
-        """Calculate the loss for pretraining.
-
-        Args:
-            pred (Tensor): Predicted tensor
-            gt (Tensor): Ground truth tensor
-            shape_color_rgb_alpha (Tensor): Predicted colors
-            gt_shape_color_rgb_alpha (Tensor): Ground truth colors
-
-        Returns:
-            Tuple containing:
-                - Total loss tensor
-                - Dictionary of loss components
-        """
-        loss_dict = {}
-        total_loss = torch.tensor(0.0, device=self.device)
-
-        l2_loss = torch.nn.functional.mse_loss(pred, gt)
-        loss_dict["l2_loss"] = l2_loss.item()
-        total_loss += l2_loss
-
-        if self.cfg.model.toggle_color:
-            color_loss = torch.nn.functional.mse_loss(
-                shape_color_rgb_alpha, gt_shape_color_rgb_alpha
-            )
-            loss_dict["color_pretrain_loss"] = color_loss.item()
-            total_loss += color_loss
-
-        return total_loss, loss_dict
 
     def create_exp_dir(self) -> None:
         """Create experiment directory structure."""

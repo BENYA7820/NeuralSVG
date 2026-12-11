@@ -348,30 +348,30 @@ class Coach:
 
         return self.model
 
-def _initialize_and_save_sketch(self) -> Any:
-    """Initialize and save initial sketch state."""
+    def _initialize_and_save_sketch(self) -> Any:
+        """Initialize and save initial sketch state."""
 
-    self.model.save_svg(
-        self.logger.svg_dir,
-        "init_sketch_before_regular_training")
+        self.model.save_svg(
+            self.logger.svg_dir,
+            "init_sketch_before_regular_training")
 
-    init_sketch, _, _, _, _ = self.model.get_image(
-        truncation_indices=[self.cfg.data.num_strokes],
-        render_without_background=True,)
+        init_sketch, _, _, _, _ = self.model.get_image(
+            truncation_indices=[self.cfg.data.num_strokes],
+            render_without_background=True,)
 
-    init_sketch = vis_utils.tensor2im(
-        init_sketch.to(self.device)[0])
+        init_sketch = vis_utils.tensor2im(
+            init_sketch.to(self.device)[0])
 
-    init_sketch.save(
-        self.logger.jpg_dir / "init_sketch_before_regular_training.jpg")
+        init_sketch.save(
+            self.logger.jpg_dir / "init_sketch_before_regular_training.jpg")
 
-    if self.cfg.log.log2wandb:
-        wandb.log(
-            {"init_sketch_before_regular_training": wandb.Image(init_sketch)},
-            commit=False,
-        )
+        if self.cfg.log.log2wandb:
+            wandb.log(
+                {"init_sketch_before_regular_training": wandb.Image(init_sketch)},
+                commit=False,
+            )
 
-    return init_sketch
+        return init_sketch
 
     def _plot_attention_map_if_needed(self) -> None:
         """Plot attention maps if available."""

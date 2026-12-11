@@ -47,6 +47,8 @@ optim:
   scheduler_type: constant
   learning_rate: 0.018
   target_lr: 0.012
+  geometry_lr: 0.1
+  color_lr: 0.01
   learning_rate_pretrain: 0.01
   warmup_steps: 200
   sds_weight: 'default'

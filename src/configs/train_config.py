@@ -31,6 +31,8 @@ class OptimConfig:
     scheduler_type_pretrain: Union[SchedulerType, str] = field(
         default=SchedulerType.CONSTANT
     )
+    geometry_lr: float = field(default=0.1)
+    color_lr: float = field(default=0.01)
     target_lr: float = field(default=4e-3)
     warmup_steps: int = field(default=50)
     use_clip_grad: bool = field(default=True)

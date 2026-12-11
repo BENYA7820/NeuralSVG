@@ -38,7 +38,7 @@ class Coach:
     - Inference with conditioning
     """
 
-    def __init__(self, cfg: TrainConfig, model: Optional[SketchModel] = None):
+    def __init__(self, cfg: TrainConfig, model: Optional[PainterDirect] = None):
         """Initialize the training coach.
 
         Args:
@@ -97,7 +97,7 @@ class Coach:
             else scheduler_type
         )
     @coach_utils.nameit
-    def train(self) -> SketchModel:
+    def train(self) -> PainterDirect:
         """
         Execute the main training loop.
 
@@ -122,9 +122,9 @@ class Coach:
         4. Finalize training and save final model
 
         Returns:
-            SketchModel: The trained model
+            PainterDirect: The trained model
         """
-        self.model.renderer.mlp.train()
+        self.model.mlp.train()
 
         # Initialize and save initial sketch
         init_sketch = self._initialize_and_save_sketch()
@@ -163,22 +163,22 @@ class Coach:
             for toggle_color_value in toggle_colors:
                 # Accumulate Grads
                 if self.cfg.optim.pretrain:
-                    points, shape_color_rgb_alpha = self.model.renderer.get_points(
+                    points, shape_color_rgb_alpha = self.model.get_points(
                         truncation_indices=[self.cfg.data.num_strokes],  # Don't drop
                         toggle_color_value=toggle_color_value,
                     )
                     if self.cfg.model.toggle_color:
                         gt_shape_color_rgb_alpha = (
-                            self.model.renderer.shapes_init_colors[toggle_color_value]
+                            self.model.shapes_init_colors[toggle_color_value]
                         )
                     else:
                         gt_shape_color_rgb_alpha = (
-                            self.model.renderer.shapes_init_colors
+                            self.model.shapes_init_colors
                         )
 
                     loss, loss_dict = self.calc_pretrain_loss(
                         pred=points,
-                        gt=self.model.renderer.points_init,
+                        gt=self.model.points_init,
                         shape_color_rgb_alpha=shape_color_rgb_alpha,
                         gt_shape_color_rgb_alpha=gt_shape_color_rgb_alpha,
                     )
@@ -198,7 +198,7 @@ class Coach:
                     else:
                         toggle_aspect_ratio_value = "1:1"
 
-                    sketch, points, _, _, _ = self.model.renderer.get_image(
+                    sketch, points, _, _, _ = self.model.get_image(
                         truncation_indices=curr_truncation_idx,
                         toggle_color_value=toggle_color_value,
                         toggle_aspect_ratio_value=toggle_aspect_ratio_value,
@@ -216,7 +216,7 @@ class Coach:
             self.optimizer.step()
             
             with torch.no_grad():
-                self.model.renderer.mlp["colors"].clamp_(
+                self.model.mlp["colors"].clamp_(
                     0.0, 1.0
                 )
             self.optimizer.zero_grad()
@@ -243,20 +243,20 @@ class Coach:
                 wandb.log(loss_dict, step=self.train_step)
 
             if self.train_step in {200, 500, 800, 1000, 1500, 2000,3000}:
-                self.model.renderer.mlp.eval()
+                self.model.mlp.eval()
                 all_sketches = []
                 for truncation_idx in self.cfg.log.visualization_truncation_idxs:
                     truncation_indices = [truncation_idx]
                     outputs = []
                     if self.cfg.model.toggle_color:
                         for toggle_color_value in self.cfg.model.toggle_color_bg_colors:
-                            output = self.model.renderer.get_image(
+                            output = self.model.get_image(
                                 truncation_indices=truncation_indices,
                                 toggle_color_value=toggle_color_value,
                             )
                             outputs.append(output)
                     else:
-                        output = self.model.renderer.get_image(
+                        output = self.model.get_image(
                             truncation_indices=truncation_indices,
                             toggle_color_value=None,
                         )
@@ -286,7 +286,7 @@ class Coach:
                         self.cfg.model.toggle_color_bg_colors
                     )
                     for aspect_ratio_value in self.cfg.model.toggle_aspect_ratio_values:
-                        output = self.model.renderer.get_image(
+                        output = self.model.get_image(
                             truncation_indices=[self.cfg.data.num_strokes],
                             toggle_aspect_ratio_value=aspect_ratio_value,
                             toggle_color_value=toggle_color_value,
@@ -294,7 +294,7 @@ class Coach:
                         aspect_ratio_outputs.append(output)
 
                     debug_aspect_ratio_output_white_rects = (
-                        self.model.renderer.get_image(
+                        self.model.get_image(
                             truncation_indices=[self.cfg.data.num_strokes],
                             toggle_aspect_ratio_value=aspect_ratio_value,  # last value
                             toggle_color_value=toggle_color_value,
@@ -303,7 +303,7 @@ class Coach:
                     )
                     aspect_ratio_outputs.append(debug_aspect_ratio_output_white_rects)
 
-                    debug_aspect_ratio_output = self.model.renderer.get_image(
+                    debug_aspect_ratio_output = self.model.get_image(
                         truncation_indices=[self.cfg.data.num_strokes],
                         toggle_aspect_ratio_value=aspect_ratio_value,
                         toggle_color_value=toggle_color_value,
@@ -328,17 +328,17 @@ class Coach:
                         titles=titles,
                     )
                 with torch.no_grad():
-                    self.model.renderer.get_image(
+                    self.model.get_image(
                         truncation_indices=[
                             self.cfg.data.num_strokes
                         ]
                     )
 
-                    self.model.renderer.save_svg(
+                    self.model.save_svg(
                         self.logger.svg_dir,
                         f"svg_iter_step_{self.train_step}"
                     )
-                self.model.renderer.mlp.train()
+                self.model.mlp.train()
 
             if (
                 self.cfg.optim.pretrain
@@ -368,10 +368,10 @@ class Coach:
         if not self.cfg.optim.pretrain:
             with torch.no_grad():
 
-                self.model.renderer.get_image(
+                self.model.get_image(
                     truncation_indices=[self.cfg.data.num_strokes])
 
-                self.model.renderer.save_svg(
+                self.model.save_svg(
                     self.logger.svg_dir,
                     "final_svg"
                 )
@@ -379,14 +379,14 @@ class Coach:
         for truncation_idx in self.cfg.log.visualization_truncation_idxs:
             truncation_indices = [truncation_idx]
             outputs = [
-                self.model.renderer.get_image(
+                self.model.get_image(
                     truncation_indices=truncation_indices,
                     render_without_background=True,
                 )
             ]
             all_sketches.append([output[0].to(self.device) for output in outputs])
         vis_utils.plot_batch(
-            image=self.model.renderer.image,
+            image=self.model.image,
             outputs=all_sketches,
             init_sketch=init_sketch,
             caption=self.text_prompt,
@@ -407,16 +407,16 @@ class Coach:
             else:
                 bg_colors = [None]
             for bg_color in bg_colors:
-                image_tensor = self.model.renderer.get_image(
+                image_tensor = self.model.get_image(
                     toggle_color_value=bg_color,
                     truncation_indices=[self.cfg.data.num_strokes],
                 )[0]
                 image = tensor2im(image_tensor[0])
                 if bg_color is None:
                     image_save_path = inference_dir / "no_toggle_bg.jpg"
-                    self.model.renderer.save_svg(self.logger.svg_dir, "final_svg")
+                    self.model.save_svg(self.logger.svg_dir, "final_svg")
                 else:
-                    self.model.renderer.save_svg(
+                    self.model.save_svg(
                         self.logger.svg_dir, f"final_svg_{bg_color.replace(' ','-')}"
                     )
                     image_save_path = inference_dir / (
@@ -429,10 +429,10 @@ class Coach:
     def _initialize_and_save_sketch(self) -> Any:
         """Initialize and save initial sketch state."""
         if self.cfg.optim.pretrain:
-            self.model.renderer.save_svg(
+            self.model.save_svg(
                 self.logger.svg_dir, "init_sketch_before_pretrain"
             )
-            init_sketch, _, _, opacities, _ = self.model.renderer.get_image(
+            init_sketch, _, _, opacities, _ = self.model.get_image(
                 "train", render_without_background=True
             )
             init_sketch = init_sketch.to(self.device)[0]
@@ -444,10 +444,10 @@ class Coach:
                     commit=False,
                 )
         else:
-            self.model.renderer.save_svg(
+            self.model.save_svg(
                 self.logger.svg_dir, "init_sketch_before_regular_training"
             )
-            init_sketch, _, _, _, _ = self.model.renderer.get_image(
+            init_sketch, _, _, _, _ = self.model.get_image(
                 truncation_indices=[self.cfg.data.num_strokes],
                 render_without_background=True,
             )
@@ -467,12 +467,12 @@ class Coach:
         """Plot attention maps if available."""
         if self.cfg.data.image_path is not None:
             vis_utils.plot_attention_map(
-                image=self.model.renderer.image,
-                attn=self.model.renderer.attn_map,
-                threshold_map_list=self.model.renderer.attn_map_soft_list,
-                bg_threshold_map_list=self.model.renderer.background_attn_map_soft_list,
-                inds=self.model.renderer.inds,
-                bg_inds=self.model.renderer.bg_inds,
+                image=self.model.image,
+                attn=self.model.attn_map,
+                threshold_map_list=self.model.attn_map_soft_list,
+                bg_threshold_map_list=self.model.background_attn_map_soft_list,
+                inds=self.model.inds,
+                bg_inds=self.model.bg_inds,
                 use_wandb=self.cfg.log.log2wandb,
                 output_path=self.logger.log_dir / "attention_map.png",
             )
@@ -526,20 +526,20 @@ class Coach:
                 - Loss tensor
                 - Dictionary of loss components
         """
-        points, shape_color_rgb_alpha = self.model.renderer.get_points(
+        points, shape_color_rgb_alpha = self.model.get_points(
             truncation_indices=[self.cfg.data.num_strokes],  # Don't drop
             toggle_color_value=toggle_color_value,
         )
         if self.cfg.model.toggle_color:
-            gt_shape_color_rgb_alpha = self.model.renderer.shapes_init_colors[
+            gt_shape_color_rgb_alpha = self.model.shapes_init_colors[
                 toggle_color_value
             ]
         else:
-            gt_shape_color_rgb_alpha = self.model.renderer.shapes_init_colors
+            gt_shape_color_rgb_alpha = self.model.shapes_init_colors
 
         return self.calc_pretrain_loss(
             pred=points,
-            gt=self.model.renderer.points_init,
+            gt=self.model.points_init,
             shape_color_rgb_alpha=shape_color_rgb_alpha,
             gt_shape_color_rgb_alpha=gt_shape_color_rgb_alpha,
         )
@@ -560,7 +560,7 @@ class Coach:
         curr_truncation_idx = self._get_truncation_idx()
         toggle_aspect_ratio_value = self._get_aspect_ratio_value()
 
-        sketch, points, _, _, _ = self.model.renderer.get_image(
+        sketch, points, _, _, _ = self.model.get_image(
             truncation_indices=curr_truncation_idx,
             toggle_color_value=toggle_color_value,
             toggle_aspect_ratio_value=toggle_aspect_ratio_value,
@@ -626,20 +626,20 @@ class Coach:
         Args:
             init_sketch: Initial sketch for comparison
         """
-        self.model.renderer.mlp.eval()
+        self.model.mlp.eval()
         all_sketches = []
         for truncation_idx in self.cfg.log.visualization_truncation_idxs:
             truncation_indices = [truncation_idx]
             outputs = []
             if self.cfg.model.toggle_color:
                 for toggle_color_value in self.cfg.model.toggle_color_bg_colors:
-                    output = self.model.renderer.get_image(
+                    output = self.model.get_image(
                         truncation_indices=truncation_indices,
                         toggle_color_value=toggle_color_value,
                     )
                     outputs.append(output)
             else:
-                output = self.model.renderer.get_image(
+                output = self.model.get_image(
                     truncation_indices=truncation_indices,
                     toggle_color_value=None,
                 )
@@ -657,7 +657,7 @@ class Coach:
             cfg=self.cfg,
             wandb_title=("output_pretraining" if self.cfg.optim.pretrain else "output"),
         )
-        self.model.renderer.mlp.train()
+        self.model.mlp.train()
 
     @coach_utils.nameit
     def infer(
@@ -678,7 +678,7 @@ class Coach:
         Returns:
             List of output tensors
         """
-        self.model.renderer.mlp.eval()
+        self.model.mlp.eval()
         output_dir = Path(output_dir)
         output_dir.mkdir(exist_ok=True, parents=True)
 
@@ -698,8 +698,8 @@ class Coach:
     ) -> List[torch.Tensor]:
         """Interpolate between two colors during inference."""
         color_1, color_2 = interpolate_between
-        color_1_rgba = self.model.renderer.color_name_to_value_map[color_1]
-        color_2_rgba = self.model.renderer.color_name_to_value_map[color_2]
+        color_1_rgba = self.model.color_name_to_value_map[color_1]
+        color_2_rgba = self.model.color_name_to_value_map[color_2]
 
         outputs = []
         for i in range(steps):
@@ -742,7 +742,7 @@ class Coach:
         Returns:
             List[torch.Tensor]: List of output tensors
         """
-        image_tensor = self.model.renderer.get_image(
+        image_tensor = self.model.get_image(
             toggle_color_value=color_value,
             truncation_indices=[self.cfg.data.num_strokes],
         )[0]
@@ -754,7 +754,7 @@ class Coach:
 
         if isinstance(color_value, str):
             svg_suffix = color_value.replace(" ", "-")
-            self.model.renderer.save_svg(output_dir, f"{save_filename}_{svg_suffix}")
+            self.model.save_svg(output_dir, f"{save_filename}_{svg_suffix}")
 
         return [image_tensor]
 
@@ -796,11 +796,11 @@ class Coach:
             rgb (torch.Tensor): RGB color tensor
             remove_fill_color (bool): Whether to remove fill color. Defaults to False.
         """
-        self.model.renderer.mlp.eval()
+        self.model.mlp.eval()
         output_dir = Path(output_dir)
         output_dir.mkdir(exist_ok=True, parents=True)
 
-        image_tensor = self.model.renderer.get_image(
+        image_tensor = self.model.get_image(
             toggle_color_value=rgb,
             truncation_indices=[self.cfg.data.num_strokes],
             remove_fill_color=remove_fill_color,
@@ -868,17 +868,17 @@ class Coach:
     @coach_utils.nameit
     def init_optimizer(self) -> torch.optim.Optimizer:
 
-        renderer = self.model.renderer
+        renderer = self.model
 
         optimizer = torch.optim.AdamW(
             [
                 {
                     "params": [renderer.mlp["points"]],
-                    "lr": 0.1
+                    "lr": self.cfg.optim.geometry_lr
                 },
                 {
                     "params": [renderer.mlp["colors"]],
-                    "lr": 0.01
+                    "lr": self.cfg.optim.color_lr
                 }
             ],
             betas=(0.9, 0.9),
@@ -942,7 +942,7 @@ class Coach:
         if self.cfg.optim.use_clip_grad:
 
             torch.nn.utils.clip_grad_norm_(
-                [self.model.renderer.mlp["points"]],
+                [self.model.mlp["points"]],
                 max_norm=(
                     self.cfg.optim.clip_grad_max_norm_points
                 )
@@ -954,7 +954,7 @@ class Coach:
         if self.cfg.optim.use_clip_grad:
 
             torch.nn.utils.clip_grad_norm_(
-                [self.model.renderer.mlp["colors"]],
+                [self.model.mlp["colors"]],
                 max_norm=(
                     self.cfg.optim.clip_grad_max_norm_colors
                 )
@@ -1001,7 +1001,7 @@ class Coach:
         Returns:
             Dict[str, Any]: Checkpoint data
         """
-        state_dict = self.model.renderer.mlp.state_dict()
+        state_dict = self.model.mlp.state_dict()
         save_dict = {
             "state_dict": state_dict,
             "optimizer": self.optimizer.state_dict(),

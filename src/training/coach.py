@@ -136,82 +136,53 @@ class Coach:
         self.optimizer.zero_grad()
         for step in tqdm(range(self.max_steps + 1)):
             self.train_step = step
+            toggle_colors = [None]
 
-            # Get toggle colors for this step
             if self.cfg.model.toggle_color:
-                if self.cfg.optim.pretrain:
-                    toggle_colors = self.cfg.model.toggle_color_bg_colors
-                else:
+                toggle_colors = [
+                    random.choice(self.cfg.model.toggle_color_bg_colors)
+                ]
+
+                if torch.rand(1).item() < self.cfg.model.toggle_sample_random_color_prob:
                     toggle_colors = [
-                        random.choice(self.cfg.model.toggle_color_bg_colors)
+                        torch.cat((torch.rand(3), torch.tensor([1.0])))
                     ]
 
-                if not self.cfg.optim.pretrain:
-                    if (
-                        torch.rand(1).item()
-                        < self.cfg.model.toggle_sample_random_color_prob
-                    ):
-                        random_values = torch.rand(3, dtype=torch.float32)
-                        random_color_tns = torch.cat(
-                            (random_values, torch.tensor([1.0], dtype=torch.float32))
-                        )
-                        toggle_colors = [random_color_tns]
-            else:
-                toggle_colors = [None]
-
-            # Process each toggle color
             for toggle_color_value in toggle_colors:
-                # Accumulate Grads
-                if self.cfg.optim.pretrain:
-                    points, shape_color_rgb_alpha = self.model.get_points(
-                        truncation_indices=[self.cfg.data.num_strokes],  # Don't drop
-                        toggle_color_value=toggle_color_value,
-                    )
-                    if self.cfg.model.toggle_color:
-                        gt_shape_color_rgb_alpha = (
-                            self.model.shapes_init_colors[toggle_color_value]
-                        )
-                    else:
-                        gt_shape_color_rgb_alpha = (
-                            self.model.shapes_init_colors
-                        )
 
-                    loss, loss_dict = self.calc_pretrain_loss(
-                        pred=points,
-                        gt=self.model.points_init,
-                        shape_color_rgb_alpha=shape_color_rgb_alpha,
-                        gt_shape_color_rgb_alpha=gt_shape_color_rgb_alpha,
+                curr_truncation_idx = None
+
+                if (
+                    step > self.max_steps - 200
+                    or step < self.cfg.steps.start_nested_dropout_from_step
+                ):
+                    curr_truncation_idx = [self.cfg.data.num_strokes]
+
+                if self.cfg.model.toggle_aspect_ratio:
+                    toggle_aspect_ratio_value = random.choice(
+                        self.cfg.model.toggle_aspect_ratio_values
                     )
                 else:
-                    curr_truncation_idx = None
+                    toggle_aspect_ratio_value = "1:1"
 
-                    if step > self.max_steps - 200:
-                        curr_truncation_idx = [self.cfg.data.num_strokes]
+                sketch, points, _, _, _ = self.model.get_image(
+                    truncation_indices=curr_truncation_idx,
+                    toggle_color_value=toggle_color_value,
+                    toggle_aspect_ratio_value=toggle_aspect_ratio_value,
+                )
 
-                    if step < self.cfg.steps.start_nested_dropout_from_step:
-                        curr_truncation_idx = [self.cfg.data.num_strokes]
+                sketch = sketch.to(self.device)
 
-                    if self.cfg.model.toggle_aspect_ratio:
-                        toggle_aspect_ratio_value = random.choice(
-                            self.cfg.model.toggle_aspect_ratio_values
-                        )
-                    else:
-                        toggle_aspect_ratio_value = "1:1"
+                loss, loss_dict = self.calc_loss(
+                    pred=sketch,
+                    toggle_color_value=toggle_color_value,
+                )
 
-                    sketch, points, _, _, _ = self.model.get_image(
-                        truncation_indices=curr_truncation_idx,
-                        toggle_color_value=toggle_color_value,
-                        toggle_aspect_ratio_value=toggle_aspect_ratio_value,
-                    )
-                    sketch = sketch.to(self.device)
-                    loss, loss_dict = self.calc_loss(
-                        pred=sketch,
-                        toggle_color_value=toggle_color_value,
-                    )
                 loss.backward()
 
                 self.clip_grads_points()
                 self.clip_grads_colors()
+
 
             self.optimizer.step()
             
@@ -278,55 +249,6 @@ class Coach:
                         "output_pretraining" if self.cfg.optim.pretrain else "output"
                     ),
                 )
-
-                # Aspect Ration Visualization
-                if self.cfg.model.toggle_aspect_ratio:
-                    aspect_ratio_outputs = []
-                    toggle_color_value = random.choice(
-                        self.cfg.model.toggle_color_bg_colors
-                    )
-                    for aspect_ratio_value in self.cfg.model.toggle_aspect_ratio_values:
-                        output = self.model.get_image(
-                            truncation_indices=[self.cfg.data.num_strokes],
-                            toggle_aspect_ratio_value=aspect_ratio_value,
-                            toggle_color_value=toggle_color_value,
-                        )
-                        aspect_ratio_outputs.append(output)
-
-                    debug_aspect_ratio_output_white_rects = (
-                        self.model.get_image(
-                            truncation_indices=[self.cfg.data.num_strokes],
-                            toggle_aspect_ratio_value=aspect_ratio_value,  # last value
-                            toggle_color_value=toggle_color_value,
-                            aspect_ratio_white_rects=True,
-                        )
-                    )
-                    aspect_ratio_outputs.append(debug_aspect_ratio_output_white_rects)
-
-                    debug_aspect_ratio_output = self.model.get_image(
-                        truncation_indices=[self.cfg.data.num_strokes],
-                        toggle_aspect_ratio_value=aspect_ratio_value,
-                        toggle_color_value=toggle_color_value,
-                        debug_aspect_ratio=True,
-                    )
-                    aspect_ratio_outputs.append(debug_aspect_ratio_output)
-
-                    titles = [
-                        "1:1",
-                        "4:1 - rects bg color",
-                        "4:1 - rects white",
-                        "4:1 - w/o (toggling & rects)",
-                    ]
-                    vis_utils.plot_sub_layers(
-                        outputs=aspect_ratio_outputs,
-                        output_dir=self.logger.jpg_dir,
-                        step=self.train_step,
-                        use_wandb=self.cfg.log.log2wandb,
-                        title=f"Aspect Ratio {self.train_step}.jpg",
-                        cfg=self.cfg,
-                        wandb_title="aspect_ratio",
-                        titles=titles,
-                    )
                 with torch.no_grad():
                     self.model.get_image(
                         truncation_indices=[
@@ -426,42 +348,30 @@ class Coach:
 
         return self.model
 
-    def _initialize_and_save_sketch(self) -> Any:
-        """Initialize and save initial sketch state."""
-        if self.cfg.optim.pretrain:
-            self.model.save_svg(
-                self.logger.svg_dir, "init_sketch_before_pretrain"
-            )
-            init_sketch, _, _, opacities, _ = self.model.get_image(
-                "train", render_without_background=True
-            )
-            init_sketch = init_sketch.to(self.device)[0]
-            init_sketch = vis_utils.tensor2im(init_sketch)
-            init_sketch.save(self.logger.jpg_dir / "init_sketch_before_pretrain.jpg")
-            if self.cfg.log.log2wandb:
-                wandb.log(
-                    {"init_sketch_before_pretrain": wandb.Image(init_sketch)},
-                    commit=False,
-                )
-        else:
-            self.model.save_svg(
-                self.logger.svg_dir, "init_sketch_before_regular_training"
-            )
-            init_sketch, _, _, _, _ = self.model.get_image(
-                truncation_indices=[self.cfg.data.num_strokes],
-                render_without_background=True,
-            )
-            init_sketch = init_sketch.to(self.device)[0]
-            init_sketch = vis_utils.tensor2im(init_sketch)
-            init_sketch.save(
-                self.logger.jpg_dir / "init_sketch_before_regular_training.jpg"
-            )
-            if self.cfg.log.log2wandb:
-                wandb.log(
-                    {"init_sketch_before_regular_training": wandb.Image(init_sketch)},
-                    commit=False,
-                )
-        return init_sketch
+def _initialize_and_save_sketch(self) -> Any:
+    """Initialize and save initial sketch state."""
+
+    self.model.save_svg(
+        self.logger.svg_dir,
+        "init_sketch_before_regular_training")
+
+    init_sketch, _, _, _, _ = self.model.get_image(
+        truncation_indices=[self.cfg.data.num_strokes],
+        render_without_background=True,)
+
+    init_sketch = vis_utils.tensor2im(
+        init_sketch.to(self.device)[0])
+
+    init_sketch.save(
+        self.logger.jpg_dir / "init_sketch_before_regular_training.jpg")
+
+    if self.cfg.log.log2wandb:
+        wandb.log(
+            {"init_sketch_before_regular_training": wandb.Image(init_sketch)},
+            commit=False,
+        )
+
+    return init_sketch
 
     def _plot_attention_map_if_needed(self) -> None:
         """Plot attention maps if available."""

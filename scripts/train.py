@@ -2,9 +2,6 @@ import os
 import sys
 import socket
 import random
-from copy import deepcopy
-from pathlib import Path
-from typing import Tuple, Optional
 
 import cv2
 import numpy as np
@@ -91,17 +88,6 @@ def generate_image_if_needed(cfg: TrainConfig) -> str:
     except Exception as e:
         raise RuntimeError(f"Failed to generate image: {str(e)}")
 
-
-def run_pretraining(cfg: TrainConfig) -> Tuple[Optional[torch.nn.Module], Path]:
-    """Run the pretraining phase of the model."""
-    pretrain_cfg = deepcopy(cfg)
-    pretrain_cfg.optim.pretrain = True
-    logger.info("Starting pretraining phase")
-    coach = Coach(pretrain_cfg)
-    model = coach.train()
-    final_ckpt = pretrain_cfg.log.exp_dir / "checkpoints" / "final_model.pt"
-    logger.info(f"Pretraining completed. Checkpoint saved at: {final_ckpt}")
-    return model, final_ckpt
 
 
 @pyrallis.wrap()

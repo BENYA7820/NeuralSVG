@@ -180,22 +180,14 @@ class Coach:
             self.logger.update_step(step=self.train_step)
 
             if self.cfg.log.log2wandb:
-                if self.cfg.optim.pretrain:
-                    wandb.log(
-                        {
-                            "learning_rate_pretrain": self.optimizer.param_groups[0][
-                                "lr"
-                            ]
-                        },
-                        step=self.train_step,
-                    )
-                else:
-                    wandb.log(
-                        {"learning_rate": self.optimizer.param_groups[0]["lr"]},
-                        step=self.train_step,
-                    )
-
-                wandb.log(loss_dict, step=self.train_step)
+                wandb.log(
+                    {
+                        "geometry_lr": self.optimizer.param_groups[0]["lr"],
+                        "color_lr": self.optimizer.param_groups[1]["lr"],
+                        **loss_dict,
+                    },
+                    step=self.train_step,
+                )
 
             if self.train_step in self.cfg.steps.save_steps:
                 self.model.mlp.eval()

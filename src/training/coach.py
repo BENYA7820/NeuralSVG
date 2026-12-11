@@ -71,25 +71,9 @@ class Coach:
         self.logger.log_text_prompt(self.text_prompt)
 
     def _setup_training_params(self) -> None:
-        """
-        Initialize training parameters and state.
+        self.max_steps = self.cfg.steps.max_steps
 
-        Sets up:
-        - Initial learning rates
-        - Optimizer parameters
-        - Training state variables
-        - Loss function weights
-        - Logging intervals
-        """
-        if self.cfg.optim.pretrain:
-            self.max_steps = self.cfg.steps.max_steps_pretrain
-            scheduler_type = self.cfg.optim.scheduler_type_pretrain
-            self.image_interval = self.cfg.steps.image_interval_pretrain
-
-        else:
-            self.max_steps = self.cfg.steps.max_steps
-            scheduler_type = self.cfg.optim.scheduler_type
-            self.image_interval = self.cfg.steps.image_interval
+        scheduler_type = self.cfg.optim.scheduler_type
 
         self.scheduler_type = (
             scheduler_type.value

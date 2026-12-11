@@ -127,6 +127,12 @@ class TrainStepsConfig:
     image_interval_pretrain: int = field(default=5)
     start_nested_dropout_from_step: int = field(default=200)
 
+    save_steps: list[int] = field(
+        default_factory=lambda: [
+            200, 500, 800, 1000, 1500, 2000, 3000
+        ]
+    )
+
 
 @dataclass
 class TrainConfig:

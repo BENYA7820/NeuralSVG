@@ -544,6 +544,13 @@ class Coach:
     def create_exp_dir(self) -> None:
         coach_utils.create_dir(self.cfg.log.exp_dir)
 
+    def get_save_dict(self) -> Dict[str, Any]:
+        """Get dictionary of data to save in checkpoint."""
+        return {
+            "state_dict": self.model.mlp.state_dict(),
+            "optimizer": self.optimizer.state_dict(),
+            "cfg": pyrallis.encode(self.cfg),
+        }
 class SketchLRLambda:
     """Learning rate scheduler for sketch training.
 

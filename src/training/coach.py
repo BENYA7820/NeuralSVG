@@ -18,9 +18,7 @@ from transformers import get_scheduler
 from src.models.painter_direct import PainterDirect
 from src.configs.train_config import TrainConfig
 from src.training.logging.coach_logger import CoachLogger
-from src.training.losses import (
-    SDSLoss,
-)
+from src.training.losses import SDSLoss, symmetry_loss
 from src.training.utils import coach_utils, vis_utils
 from src.training.utils.vis_utils import tensor2im
 
@@ -149,7 +147,7 @@ class Coach:
                 else:
                     toggle_aspect_ratio_value = "1:1"
 
-                sketch, points, _, _, _ = self.model.get_image(
+                sketch, points, alpha, _, _ = self.model.get_image(
                     truncation_indices=curr_truncation_idx,
                     toggle_color_value=toggle_color_value,
                     toggle_aspect_ratio_value=toggle_aspect_ratio_value,
@@ -159,6 +157,7 @@ class Coach:
 
                 loss, loss_dict = self.calc_loss(
                     pred=sketch,
+                    alpha=alpha,
                     toggle_color_value=toggle_color_value,
                 )
 
@@ -517,51 +516,30 @@ class Coach:
     def calc_loss(
         self,
         pred: Tensor,
+        alpha: Tensor,
         toggle_color_value: Optional[str] = None,
     ) -> Tuple[Tensor, Dict[str, float]]:
-        """Calculate the loss for regular training.
 
-        Args:
-            pred (Tensor): Predicted tensor
-            toggle_color_value (Optional[str]): Color value. Defaults to None.
-
-        Returns:
-            Tuple containing:
-                - Total loss tensor
-                - Dictionary of loss components
-        """
         loss_dict = {}
         loss = 0
 
-        # Compute SDS loss
+        # SDS loss
         loss_sds = self.losses["sds_loss"](
             pred,
             toggle_color_value=toggle_color_value,
-        )  # control step value with param
+        )
+
         loss_dict["sds_loss"] = loss_sds.item()
         loss += loss_sds
 
+        # Reflection symmetry loss
+        loss_sym = symmetry_loss(alpha)
+
+        loss_dict["symmetry_loss"] = loss_sym.item()
+
+        loss += self.cfg.optim.lambda_symmetry * loss_sym
+
         return loss, loss_dict
-
-
-    def create_exp_dir(self) -> None:
-        """Create experiment directory structure."""
-        coach_utils.create_dir(self.cfg.log.exp_dir)
-
-    def get_save_dict(self) -> Dict[str, Any]:
-        """Get dictionary of data to save in checkpoint.
-
-        Returns:
-            Dict[str, Any]: Checkpoint data
-        """
-        state_dict = self.model.mlp.state_dict()
-        save_dict = {
-            "state_dict": state_dict,
-            "optimizer": self.optimizer.state_dict(),
-            "cfg": pyrallis.encode(self.cfg),
-        }
-        return save_dict
-
 
 class SketchLRLambda:
     """Learning rate scheduler for sketch training.

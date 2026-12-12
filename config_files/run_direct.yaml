@@ -44,6 +44,7 @@ model:
 
 
 optim:
+  lambda_symmetry: 1.0
   scheduler_type: constant
   learning_rate: 0.018
   target_lr: 0.012

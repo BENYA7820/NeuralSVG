@@ -184,9 +184,11 @@ class Painter(nn.Module):
             # Construct scene using the strict rules of circular initialization
             raise Exception("'init' mode deprecated")
 
+        alpha = img[:, :, 3]
+
         img = self.handle_raw_image(img)
 
-        return img, points, None, opacities, shape_color_rgb
+        return img, points, alpha, opacities, shape_color_rgb
 
     def handle_raw_image(self, img):
         """

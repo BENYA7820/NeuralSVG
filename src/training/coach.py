@@ -540,6 +540,9 @@ class Coach:
         loss += self.cfg.optim.lambda_symmetry * loss_sym
 
         return loss, loss_dict
+    
+    def create_exp_dir(self) -> None:
+        coach_utils.create_dir(self.cfg.log.exp_dir)
 
 class SketchLRLambda:
     """Learning rate scheduler for sketch training.

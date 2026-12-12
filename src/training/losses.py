@@ -32,7 +32,10 @@ DEFAULT_SDS_WEIGHT = 0.05
 PERSPECTIVE_DISTORTION_SCALE = 0.5
 PERSPECTIVE_PROBABILITY = 0.7
 
-
+def symmetry_loss(alpha: Tensor) -> Tensor:
+    reflected = torch.flip(alpha, dims=[-1])
+    return (alpha - reflected).square().mean()
+    
 class SDSLoss(nn.Module):
     """Score Distillation Sampling loss."""
 

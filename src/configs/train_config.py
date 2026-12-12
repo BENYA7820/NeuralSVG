@@ -47,6 +47,7 @@ class OptimConfig:
     lambda_l2_pretraining: float = field(default=1)
     sds_weight: Optional[str] = field(default=None)
     sds_use_bg_color_suffix: bool = field(default=True)
+    lambda_symmetry: float = field(default=0.0)
 
 
 @dataclass

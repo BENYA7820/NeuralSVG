@@ -18,6 +18,53 @@ MAX_STEPS = 4000
 EXP_NAME = "sym_bowl_sweep"
 
 
+def save_comparison_figures(root, experiments, args):
+    """Save one side-by-side figure per milestone, including the final result."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from PIL import Image
+
+    output_dir = (
+        root / "experiments" / f"{args.exp_name}_comparison"
+        / f"seed_{args.seed}"
+    )
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    steps = [step for step in (1000, 2000, 3000)
+             if step <= args.max_steps] + ["final"]
+
+    for step in steps:
+        fig, axes = plt.subplots(
+            1, len(experiments), figsize=(4 * len(experiments), 4)
+        )
+        try:
+            for ax, (weight, name, _) in zip(axes, experiments):
+                image_dir = (
+                    root / "experiments" / name
+                    / f"seed_{args.seed}" / "jpg_logs"
+                )
+                filename = (f"final_sketch_{args.prompt}.jpg"
+                            if step == "final" else f"iter_{step}.jpg")
+                image_path = image_dir / filename
+                if not image_path.is_file():
+                    raise FileNotFoundError(image_path)
+
+                with Image.open(image_path) as image:
+                    ax.imshow(image.convert("RGB"))
+                ax.set_title(rf"$\lambda_{{sym}} = {weight:g}$", fontsize=16)
+                ax.axis("off")
+
+            title = "Final result" if step == "final" else f"Step {step}"
+            fig.suptitle(title, fontsize=20)
+            fig.tight_layout(rect=(0, 0, 1, 0.92))
+            output_path = output_dir / f"comparison_{step}.png"
+            fig.savefig(output_path, dpi=200, bbox_inches="tight")
+            print(f"Saved: {output_path}", flush=True)
+        finally:
+            plt.close(fig)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prompt", default=PROMPT)
@@ -84,6 +131,9 @@ def main():
             print(f"\nRun {i} failed (exit code {exc.returncode}). "
                   "Stopping to avoid repeating a training error.", file=sys.stderr)
             return 1
+
+    if not args.dry_run:
+        save_comparison_figures(root, experiments, args)
 
     print("\nDry run complete." if args.dry_run else "\nAll five experiments completed.")
     return 0

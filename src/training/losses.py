@@ -32,9 +32,47 @@ DEFAULT_SDS_WEIGHT = 0.05
 PERSPECTIVE_DISTORTION_SCALE = 0.5
 PERSPECTIVE_PROBABILITY = 0.7
 
-def symmetry_loss(alpha: Tensor) -> Tensor:
-    reflected = torch.flip(alpha, dims=[-1])
-    return (alpha - reflected).square().mean()
+
+def symmetry_loss(alpha: Tensor, eps: float = 1e-8) -> Tensor:
+    import torch.nn.functional as F
+
+    H, W = alpha.shape
+
+    # Pad to prevent clipping the reflected shape
+    alpha = F.pad(alpha, (W - 1, W - 1))
+    padded_W = alpha.shape[1]
+
+    # Create coordinate grid
+    y, x = torch.meshgrid(
+        torch.arange(H, device=alpha.device, dtype=alpha.dtype),
+        torch.arange(padded_W, device=alpha.device, dtype=alpha.dtype),
+        indexing="ij",
+    )
+
+    # Calculate horizontal centroid
+    centroid_x = (x * alpha).sum() / alpha.sum().clamp_min(eps)
+
+    # Reflect around the centroid
+    reflected_x = 2 * centroid_x - x
+
+    # Normalize coordinates for grid_sample
+    grid_x = 2 * (reflected_x + 0.5) / padded_W - 1
+    grid_y = 2 * (y + 0.5) / H - 1
+
+    grid = torch.stack((grid_x, grid_y), dim=-1).unsqueeze(0)
+
+    # Generate reflected alpha mask
+    reflected = F.grid_sample(
+        alpha[None, None],
+        grid,
+        mode="bilinear",
+        padding_mode="zeros",
+        align_corners=False,
+    )[0, 0]
+
+    # Calculate squared L2 loss
+    return (alpha - reflected).square().sum() / (H * W)
+
     
 class SDSLoss(nn.Module):
     """Score Distillation Sampling loss."""

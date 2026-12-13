@@ -38,9 +38,6 @@ def seed_everything(seed: int) -> None:
     torch.backends.cudnn.benchmark = False
     cv2.setRNGSeed(seed)
     logger.info(f"Set random seed to {seed}")
-    cfg.optim.pretrain = False
-    seed_everything(cfg.seed)
-    Coach(cfg).train()
 
 
 def check_cuda() -> None:
@@ -99,12 +96,10 @@ def main(cfg: TrainConfig):
     seed_everything(cfg.seed)
 
     if cfg.data.generate_target_image:
-        cfg.data.image_path = (
-            generate_image_if_needed(cfg)
-        )
+        cfg.data.image_path = generate_image_if_needed(cfg)
 
     cfg.optim.pretrain = False
-
+    seed_everything(cfg.seed)
     Coach(cfg).train()
 
 

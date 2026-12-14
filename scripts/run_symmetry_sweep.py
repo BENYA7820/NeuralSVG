@@ -9,13 +9,13 @@ import sys
 
 
 # Default experiment settings. You can edit these or override them via CLI.
-PROMPT = "minimalist vector art of a light bulb"
+PROMPT = "minimalist vector art of a dog"
 LAMBDAS = [0.0, 1.0, 5.0, 7.0, 10.0]
 SEED = 42
 GEOMETRY_LR = 0.08
 COLOR_LR = 0.01
 MAX_STEPS = 4000
-EXP_NAME = "sym_bulb_sweep"
+EXP_NAME = "sym_dog_sweep"
 
 
 def save_comparison_figures(root, experiments, args):

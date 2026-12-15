@@ -10,6 +10,7 @@ import pyrallis
 import logging
 
 from diffusers import StableDiffusionPipeline, DDIMScheduler
+from filelock import FileLock
 
 # Setup logging
 logging.basicConfig(
@@ -55,13 +56,18 @@ def generate_image_if_needed(cfg: TrainConfig) -> str:
     prompt_tag = cfg.data.text_prompt.replace(" ", "-")
     output_path = f"./generated_images/{prompt_tag}_seed{cfg.seed}.png"
 
-    if os.path.exists(output_path):
-        logger.info(f"Using existing image: {output_path}")
-        return output_path
+    if not os.path.exists(output_path):
+        os.makedirs(os.path.dirname(output_path), exist_ok=True)
+        # Another agent might generate the same class and seed while we wait.
+        with FileLock(f"{output_path}.lock"):
+            if not os.path.exists(output_path):
+                return generate_target_image(cfg, output_path)
+    logger.info(f"Using existing image: {output_path}")
+    return output_path
 
+
+def generate_target_image(cfg: TrainConfig, output_path: str) -> str:
     logger.info(f"Generating image for prompt: {cfg.data.text_prompt}")
-    os.makedirs(os.path.dirname(output_path), exist_ok=True)
-
     try:
         pipe = StableDiffusionPipeline.from_pretrained(
             cfg.model.text2img_model, torch_dtype=torch.float16
@@ -80,14 +86,14 @@ def generate_image_if_needed(cfg: TrainConfig) -> str:
             num_inference_steps=50,
             generator=generator,
         ).images[0]
-        image.save(output_path)
+        image.save(f"{output_path}.tmp", format="PNG")
+        os.replace(f"{output_path}.tmp", output_path)
         del pipe
         torch.cuda.empty_cache()
 
         return output_path
     except Exception as e:
         raise RuntimeError(f"Failed to generate image: {str(e)}")
-
 
 
 @pyrallis.wrap()

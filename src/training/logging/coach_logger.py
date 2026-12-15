@@ -3,6 +3,7 @@ Training logger for the NeuralSVG coach implementation.
 """
 
 import dataclasses
+import os
 import sys
 from pathlib import Path
 from typing import Dict, Optional, Union
@@ -54,8 +55,36 @@ class CoachLogger:
         """Initialize Weights & Biases logging."""
         config = dataclasses.asdict(self.cfg)
         self.wandb_task = wandb.init(
-            project=PROJECT_NAME, name=self.cfg.log.exp_name, config=config
+            project=None if os.getenv("WANDB_SWEEP_ID") else PROJECT_NAME,
+            name=self.cfg.log.exp_name,
+            config=config,
         )
+
+    def log_symmetry_results(self) -> None:
+        """Log the same milestones as the local comparison for this trial."""
+        run = self.wandb_task
+        if run is None or not {"class_name", "lambda_symmetry"}.issubset(run.config):
+            return
+
+        metadata = {
+            "class_name": run.config["class_name"],
+            "lambda_symmetry": self.cfg.optim.lambda_symmetry,
+            "seed": self.cfg.seed,
+        }
+        images = {}
+        for step in (1000, 2000, 3000):
+            path = self.jpg_dir / f"iter_{step}.jpg"
+            if step <= self.step and path.is_file():
+                images[f"step_{step}"] = wandb.Image(str(path))
+        final = self.jpg_dir / f"final_sketch_{self.cfg.data.text_prompt}.jpg"
+        images["final"] = wandb.Image(str(final))
+        table = wandb.Table(columns=[*metadata, *images])
+        table.add_data(*metadata.values(), *images.values())
+        run.log({"symmetry_results": table}, step=self.step)
+
+        svg = wandb.Artifact(f"final-svg-{run.id}", type="svg", metadata=metadata)
+        svg.add_file(str(self.svg_dir / "final_svg.svg"))
+        run.log_artifact(svg)
 
     def log_config(self) -> None:
         """Log configuration parameters."""

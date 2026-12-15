@@ -321,6 +321,7 @@ class Coach:
                     )
                 image.save(image_save_path)
 
+        self.logger.log_symmetry_results()
         return self.model
 
     def _initialize_and_save_sketch(self) -> Any:

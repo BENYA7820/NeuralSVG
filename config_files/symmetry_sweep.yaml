@@ -1,0 +1,28 @@
+name: symmetry
+method: grid
+program: scripts/run_wandb_symmetry_sweep.py
+parameters:
+  # The launcher replaces this list with the contents of --classes-file.
+  # Using "wandb sweep" on this YAML directly runs the single-class example.
+  class_name:
+    values: [dog]
+  lambda_symmetry:
+    values: [0.0, 1.0, 5.0, 7.0, 10.0]
+  prompt_template:
+    value: "minimalist vector art of {article} {class_name}"
+  seed:
+    value: 42
+  geometry_lr:
+    value: 0.08
+  color_lr:
+    value: 0.01
+  max_steps:
+    value: 4000
+
+# Each agent receives one complete trial, including multi-word class names.
+command:
+  - ${env}
+  - ${interpreter}
+  - ${program}
+  - --trial
+  - ${args_json}

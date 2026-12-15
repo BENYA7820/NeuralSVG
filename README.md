@@ -28,6 +28,7 @@
 - [Installation](#installation)
 - [Usage](#usage)
   - [Tips](#tips)
+  - [W&B symmetry sweeps](#wb-symmetry-sweeps)
   - [Color Control](#color-control)
   - [Aspect Ratio Control](#aspect-ratio-control)
   - [Sketches](#sketches)
@@ -88,6 +89,59 @@ huggingface-cli download SagiPolaczek/SD2.1-NeuralSVG-LoRAs lora_weights_sd21b_b
 ### Tips
 * Use **simple prompts** - clear scene and few objects.
 * **Seed** - Different seeds results with different outcomes. Moreover, since we don't have control on `diffvg`'s randomness, **we can't reproduce runs.**
+
+
+### W&B symmetry sweeps
+
+Edit [config_files/classes.txt](config_files/classes.txt) to list one English class per line.
+Blank lines and lines starting with `#` are ignored. Multi-word names such as
+`water bottle` stay together.
+
+```text
+dog
+chair
+balloon
+```
+
+Run these commands from the repository root in the training environment.
+The preview works without a GPU or W&B login.
+
+```bash
+python scripts/run_wandb_symmetry_sweep.py --dry-run
+wandb login
+python scripts/run_wandb_symmetry_sweep.py
+```
+
+The launcher registers one W&B grid and starts one agent on the current machine.
+The example creates 15 runs, one per class and weight combination. The weights
+are 0, 1, 5, 7 and 10. Each run uses one stroke, seed 42, 4000 steps, geometry
+learning rate 0.08 and color learning rate 0.01. A class such as `dog` becomes
+`minimalist vector art of a dog`. The optional `{article}` placeholder chooses
+`an` for names starting with a vowel and `a` otherwise.
+
+To use another file and customize the sweep, pass overrides on the command line.
+
+```bash
+python scripts/run_wandb_symmetry_sweep.py --classes-file objects.txt \
+    --lambdas 0 2.5 5 --prompt-template "a simple icon of {article} {class_name}" \
+    --name object_icons --project NeuralSVG --seed 42 --max-steps 4000
+```
+
+Use `--create-only` to register the grid and print the agent command. Run the
+printed `wandb agent` command to continue that sweep or start another agent on a
+different GPU. Each launch takes a snapshot of the class list and weights.
+Running the launcher again creates a new sweep. The defaults live in
+[config_files/symmetry_sweep.yaml](config_files/symmetry_sweep.yaml).
+Passing that YAML directly to `wandb sweep` runs its single-class example and
+skips the text file.
+
+In W&B, filter the sweep by `class_name` and sort by `lambda_symmetry`. Compare
+`symmetry_loss` and `sds_loss`, then use the `output` and `final_sketch`
+image panels to inspect the results. Each run logs a `symmetry_results` table
+with the available images at steps 1000, 2000, 3000 and the final sketch.
+The final SVG is a W&B artifact. Local files are stored under
+`experiments/symmetry_<sweep_id>/<class>_lambda_<weight>_<run_id>/seed_<seed>/`.
+For the original local PNG comparisons, use `scripts/run_symmetry_sweep.py`.
 
 
 ### Color Control

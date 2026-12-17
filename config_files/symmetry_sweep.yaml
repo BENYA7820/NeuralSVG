@@ -7,9 +7,9 @@ parameters:
   class_name:
     values: [dog]
   lambda_symmetry:
-    values: [0.0, 1.0, 5.0, 7.0, 10.0]
+    values: [0.0, 2.0, 5.0]
   prompt_template:
-    value: "minimalist vector art of {article} {class_name}"
+    value: "a minimalist vector art of {class_name}"
   seed:
     value: 42
   geometry_lr:

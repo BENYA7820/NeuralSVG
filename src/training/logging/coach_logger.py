@@ -61,7 +61,7 @@ class CoachLogger:
         )
 
     def log_symmetry_results(self) -> None:
-        """Log the same milestones as the local comparison for this trial."""
+        """Show the initial sketch and every saved milestone together for this trial."""
         run = self.wandb_task
         if run is None or not {"class_name", "lambda_symmetry"}.issubset(run.config):
             return
@@ -72,7 +72,10 @@ class CoachLogger:
             "seed": self.cfg.seed,
         }
         images = {}
-        for step in (1000, 2000, 3000):
+        initial = self.jpg_dir / "init_sketch_before_regular_training.jpg"
+        if initial.is_file():
+            images["initial"] = wandb.Image(str(initial))
+        for step in sorted(set(self.cfg.steps.save_steps)):
             path = self.jpg_dir / f"iter_{step}.jpg"
             if step <= self.step and path.is_file():
                 images[f"step_{step}"] = wandb.Image(str(path))

@@ -5,11 +5,6 @@ import torch
 import numpy as np
 import pydiffvg
 from src.configs.train_config import TrainConfig
-from src.data import data_setups
-from src.models.attention_utils import (
-    get_clip_attention_map,
-    set_init_strokes_with_attention_map,
-)
 from typing import Optional
 
 """
@@ -78,42 +73,35 @@ class Painter(nn.Module):
         self.mlp = None
         self.radiuses = self._init_radiuses()
 
-        # Initialize strokes either via attention saliency or randomly
-        (
-            self.image,
-            self.image_tensor,
-            self.attn_map,
-            self.attn_map_soft_list,
-            self.inds,
-            self.stroke_idxs,
-        ) = (None, None, None, None, None, None)
-        if self.cfg.data.image_path is not None:
-            (
-                image,
-                image_tensor,
-                attn_map,
-                attn_map_soft_list,
-                background_attn_map_soft_list,
-                inds,
-                inds_normalised,
-                bg_inds,
-                bg_inds_normalised,
-            ) = self._init_strokes_with_attention_map()
-            self.image = image
-            self.image_tensor = image_tensor
-            self.attn_map = attn_map
-            self.attn_map_soft_list = attn_map_soft_list
-            self.background_attn_map_soft_list = background_attn_map_soft_list
-            self.inds = inds
-            self.bg_inds = bg_inds
-            self.stroke_idxs = inds_normalised
-
-        if self.cfg.model.toggle_color:
-            self.shapes_init_colors = self._init_colors_toggled(
-                eps=self.cfg.model.toggle_color_init_eps
+        if self.num_strokes == 1:
+            self.image = self.image_tensor = None
+            self.attn_map = self.attn_map_soft_list = None
+            self.inds = None
+            self.stroke_idxs = [(0.5, 0.5)]
+            self.shapes_init_colors = torch.tensor(
+                [[0.5, 0.5, 0.5, 1.0]], device=self.device
             )
         else:
-            self.shapes_init_colors = self._init_colors()
+            if cfg.data.image_path is None:
+                raise ValueError("Multi-shape initialization requires a target image")
+            (
+                self.image,
+                self.image_tensor,
+                self.attn_map,
+                self.attn_map_soft_list,
+                self.background_attn_map_soft_list,
+                self.inds,
+                self.stroke_idxs,
+                self.bg_inds,
+                _,
+            ) = self._init_strokes_with_attention_map()
+            if cfg.model.toggle_color:
+                self.shapes_init_colors = self._init_colors_toggled(
+                    eps=cfg.model.toggle_color_init_eps
+                )
+            else:
+                self.shapes_init_colors = self._init_colors()
+
         self.strokes, self.shape_groups, self.points_init, self.shape_groups_colored = (
             self._init_strokes()
         )
@@ -219,7 +207,7 @@ class Painter(nn.Module):
         """ """
         strokes, shape_groups, points_init, shape_groups_colored = [], [], [], []
         for idx in range(self.cfg.data.num_strokes):
-            if self.cfg.model.toggle_color:
+            if isinstance(self.shapes_init_colors, dict):
                 stroke_color_init = self.shapes_init_colors[
                     self.cfg.model.toggle_color_bg_colors[0]
                 ][
@@ -298,7 +286,7 @@ class Painter(nn.Module):
         )
 
         radius = self.radiuses[idx]
-        if self.cfg.data.regular_polygon_closed_shape_init:
+        if self.num_strokes == 1 or self.regular_polygon_closed_shape_init:
             # Use p0 as the center
             points = self.create_polygon(
                 center=p0, radius=radius, num_edges=self.num_segments * 3
@@ -312,7 +300,7 @@ class Painter(nn.Module):
                 )
                 points.append(p1)
                 p0 = p1
-        points = torch.tensor(points).to(self.device, dtype=torch.float32)
+        points = torch.as_tensor(points, device=self.device, dtype=torch.float32)
         eps = 0.00001
         noise = eps * torch.randn_like(points)
         # points += noise
@@ -407,6 +395,12 @@ class Painter(nn.Module):
         return vertices_tns
 
     def _init_strokes_with_attention_map(self):
+        from src.data import data_setups
+        from src.models.attention_utils import (
+            get_clip_attention_map,
+            set_init_strokes_with_attention_map,
+        )
+
         image, mask, image_tensor = data_setups.prepare_image(
             self.cfg.data.image_path, cfg=self.cfg.data
         )

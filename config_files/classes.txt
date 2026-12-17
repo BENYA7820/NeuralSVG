@@ -1,4 +1,15 @@
-# One English class per line. Multi-word names such as "water bottle" work too.
-dog
-chair
-balloon
+Wine glass
+Starfish
+Vase
+Rocket
+Apple
+Tree
+Mushroom
+Owl
+Teapot
+Hammer
+Key
+High-heeled shoe
+Snail
+Lightning bolt
+Electric guitar

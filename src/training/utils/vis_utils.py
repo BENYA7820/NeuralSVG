@@ -247,6 +247,13 @@ def plot_sub_layers(
     plt.close(fig)
 
 
+def log_sketch_jpeg(path: Path, key: str, step: int) -> None:
+    """Publish a saved JPEG in W&B media history and in the run's jpg_logs folder."""
+    path = path.resolve()
+    wandb.save(str(path), base_path=str(path.parent.parent), policy="now")
+    wandb.log({key: wandb.Image(str(path), caption=f"Step {step}")}, step=step)
+
+
 @coach_utils.nameit
 def simply_plot_image(
     image: Tensor,
@@ -263,11 +270,11 @@ def simply_plot_image(
     plt.axis("off")
     plt.title(caption)
 
-    if use_wandb:
-        wandb.log({wandb_title: wandb.Image(plt)}, step=step)
-
-    plt.savefig(f"{output_dir}/{title}")
+    path = Path(output_dir) / title
+    plt.savefig(path)
     plt.close()
+    if use_wandb:
+        log_sketch_jpeg(path, wandb_title, step)
 
 
 @coach_utils.nameit
@@ -322,14 +329,12 @@ def plot_batch_with_internal_dropout(
     plt.suptitle(caption)
     plt.tight_layout()
 
-    # If using Weights & Biases for logging
-    if use_wandb:
-        wandb.log({wandb_title: wandb.Image(plt)}, step=step)
-
-    fig_id = f"{output_dir}/{title}"
+    fig_id = Path(output_dir) / title
     print(f"Save fig @ {fig_id}")
     plt.savefig(fig_id)
     plt.close()
+    if use_wandb:
+        log_sketch_jpeg(fig_id, wandb_title, step)
 
 
 @coach_utils.nameit

@@ -1,11 +1,12 @@
 data:
-  image_path: null
-  num_segments: 4
-  num_strokes: 1  
+  num_segments: 8
+  num_strokes: 1  # One shape starts at the canvas center with a gray fill.
   is_closed: true
   radius: 0.15
   text_prompt: "minimalist vector art of a colorful rocket ship, icon, isolated on white background, digital art, trending on artstation."  # Not used if using CLIP loss
   negative_prompt: "oversaturated, pixelated, foggy, hazy, blurry, bad structure, noisy, malformed, watermark, zoom"
+  # Image-based initialization only applies when num_strokes > 1.
+  image_path: null
   generate_target_image: true
   attn_init_xdog_intersec: true
   use_background: false
@@ -66,6 +67,7 @@ steps:
   image_interval: 200
   image_interval_pretrain: 100
   max_steps: 4000
+  save_steps: [200, 500, 800, 1000, 1500, 2000, 3000, 4000]
   max_steps_pretrain: 300
   start_nested_dropout_from_step: 200
 

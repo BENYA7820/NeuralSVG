@@ -12,6 +12,11 @@ import sys
 
 import yaml
 
+if __package__:
+    from .sweep_recovery import claim_trial, reconcile, trial_prefix
+else:
+    from sweep_recovery import claim_trial, reconcile, trial_prefix
+
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "config_files" / "symmetry_sweep.yaml"
@@ -51,7 +56,7 @@ def training_args(trial: dict, sweep_id: str, run_id: str) -> list[str]:
     name = trial["class_name"]
     prompt = make_prompt(name, trial["prompt_template"])
     weight = float(trial["lambda_symmetry"])
-    run_name = f"{name.replace(' ', '_')}_lambda_{weight}_{run_id}"
+    run_name = trial_prefix(trial) + run_id
     return [
         "--config_path",
         "config_files/run_direct.yaml",
@@ -115,6 +120,33 @@ def preview(params: dict) -> None:
         print(shlex.join([sys.executable, "scripts/train.py", *cmd]))
 
 
+def run_agent(path, count, max_retries):
+    import wandb
+
+    parts = path.split("/")
+    if len(parts) not in (2, 3) or not all(parts):
+        raise ValueError("Use [entity/]project/sweep_id")
+    entity = parts[0] if len(parts) == 3 else None
+    project, sweep_id = parts[-2:]
+    options = dict(entity=entity, project=project)
+    if count is not None:
+        options["count"] = count
+    os.chdir(ROOT)
+    try:
+        wandb.agent(sweep_id, **options)
+    except Exception:
+        # An agent error can leave a failed assignment even if the trainer never ran.
+        check_results(path, False, max_retries)
+        raise
+    check_results(path, count is None, max_retries)
+
+
+def check_results(path, final, max_retries):
+    complete = reconcile(path, final=final, max_retries=max_retries)
+    if final and not complete:
+        raise SystemExit(f"Incomplete sweep. See experiments/symmetry_{path.split('/')[-1]}/recovery.json")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -136,6 +168,9 @@ def main(argv=None):
     parser.add_argument("--name", "--exp-name", help="W&B sweep name")
     parser.add_argument("--project", default="NeuralSVG")
     parser.add_argument("--entity", help="W&B user or team")
+    parser.add_argument("--count", type=int, help="Limit agent assignments in this batch")
+    parser.add_argument("--max-retries", type=int, default=2,
+                        help="Total retries per class and weight across launches (default 2)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--dry-run", action="store_true", help="Preview every trial offline"
@@ -146,16 +181,28 @@ def main(argv=None):
         help="Create the sweep without starting an agent",
     )
     mode.add_argument("--trial", type=json.loads, help=argparse.SUPPRESS)
+    mode.add_argument("--agent", metavar="SWEEP", help="Run an agent on an existing grid")
+    mode.add_argument("--repair", metavar="SWEEP", help="Check a grid after its last batch and retry gaps")
     args = parser.parse_args(argv)
+
+    if args.max_retries < 0 or (args.count is not None and args.count <= 0):
+        parser.error("Use a nonnegative retry limit and a positive count")
+    if args.agent:
+        return run_agent(args.agent, args.count, args.max_retries)
+    if args.repair:
+        return check_results(args.repair, True, args.max_retries)
 
     if args.trial is not None:
         # The W&B agent starts a fresh process per trial. Replace it with the
         # trainer so it inherits the agent's run ID, signals and exit status.
-        cmd = training_args(
-            args.trial, os.environ["WANDB_SWEEP_ID"], os.environ["WANDB_RUN_ID"]
-        )
+        sid = os.environ["WANDB_SWEEP_ID"]
+        cmd = training_args(args.trial, sid, os.environ["WANDB_RUN_ID"])
         os.chdir(ROOT)
-        return os.execv(sys.executable, [sys.executable, "scripts/train.py", *cmd])
+        with claim_trial(ROOT / "experiments" / f"symmetry_{sid}", args.trial) as claimed:
+            if not claimed:
+                print("Skipping a running or completed trial", trial_prefix(args.trial), flush=True)
+                return
+            return os.execv(sys.executable, [sys.executable, "scripts/train.py", *cmd])
 
     try:
         sweep = build_sweep(args)
@@ -179,9 +226,14 @@ def main(argv=None):
     sweep_id = wandb.sweep(sweep, project=args.project, entity=args.entity)
     path = "/".join(part for part in (args.entity, args.project, sweep_id) if part)
     print("Agent command (run from the repository root)")
-    print(shlex.join(["wandb", "agent", path]), flush=True)
+    command = [sys.executable, "scripts/run_wandb_symmetry_sweep.py", "--agent", path]
+    if args.max_retries != 2:
+        command.extend(["--max-retries", str(args.max_retries)])
+    if args.count is not None:
+        command.extend(["--count", str(args.count)])
+    print(shlex.join(command), flush=True)
     if not args.create_only:
-        wandb.agent(sweep_id, project=args.project, entity=args.entity)
+        run_agent(path, args.count, args.max_retries)
 
 
 if __name__ == "__main__":

@@ -111,7 +111,6 @@ class Coach:
         # Initialize and save initial sketch
         init_sketch = self._initialize_and_save_sketch()
 
-        # Plot attention map if image path provided
         self._plot_attention_map_if_needed()
 
         # Main training loop
@@ -338,20 +337,16 @@ class Coach:
         init_sketch = vis_utils.tensor2im(
             init_sketch.to(self.device)[0])
 
-        init_sketch.save(
-            self.logger.jpg_dir / "init_sketch_before_regular_training.jpg")
-
+        path = self.logger.jpg_dir / "init_sketch_before_regular_training.jpg"
+        init_sketch.save(path)
         if self.cfg.log.log2wandb:
-            wandb.log(
-                {"init_sketch_before_regular_training": wandb.Image(init_sketch)},
-                commit=False,
-            )
+            vis_utils.log_sketch_jpeg(path, "init_sketch_before_regular_training", 0)
 
         return init_sketch
 
     def _plot_attention_map_if_needed(self) -> None:
         """Plot attention maps if available."""
-        if self.cfg.data.image_path is not None:
+        if self.model.attn_map is not None:
             vis_utils.plot_attention_map(
                 image=self.model.image,
                 attn=self.model.attn_map,

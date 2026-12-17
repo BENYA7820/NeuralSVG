@@ -101,7 +101,7 @@ def main(cfg: TrainConfig):
 
     seed_everything(cfg.seed)
 
-    if cfg.data.generate_target_image:
+    if cfg.data.num_strokes > 1 and cfg.data.generate_target_image:
         cfg.data.image_path = generate_image_if_needed(cfg)
 
     cfg.optim.pretrain = False

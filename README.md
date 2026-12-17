@@ -113,11 +113,12 @@ python scripts/run_wandb_symmetry_sweep.py
 ```
 
 The launcher registers one W&B grid and starts one agent on the current machine.
-The example creates 15 runs, one per class and weight combination. The weights
-are 0, 1, 5, 7 and 10. Each run uses one stroke, seed 42, 4000 steps, geometry
-learning rate 0.08 and color learning rate 0.01. A class such as `dog` becomes
-`minimalist vector art of a dog`. The optional `{article}` placeholder chooses
-`an` for names starting with a vowel and `a` otherwise.
+Each class and weight combination gets one run. The preview shows the total
+for the current files. Each run trains one closed shape made of eight cubic
+Bézier curves for 4,000 steps with seed 42. The learning rates are 0.08 for
+geometry and 0.01 for color. A class such as `dog` becomes
+`a minimalist vector art of dog`. Custom templates can use `{article}` to add
+`an` before names starting with a vowel and `a` otherwise.
 
 To use another file and customize the sweep, pass overrides on the command line.
 
@@ -127,18 +128,46 @@ python scripts/run_wandb_symmetry_sweep.py --classes-file objects.txt \
     --name object_icons --project NeuralSVG --seed 42 --max-steps 4000
 ```
 
-Use `--create-only` to register the grid and print the agent command. Run the
-printed `wandb agent` command to continue that sweep or start another agent on a
-different GPU. Each launch takes a snapshot of the class list and weights.
+Use `--create-only` to register the grid and print the Python agent command.
+The launcher checks the class and weight pairs registered in W&B when the agent
+exits. It retries confirmed crashes and failures up to twice per pair. An
+assignment lost before training reuses its run ID. A partial run restarts from
+step zero with the same seed and a new ID to preserve the failed run's history.
+
+Each worker holds a lock for its class, weight and seed during training.
+The launcher also checks for an existing final checkpoint, SVG and rendered
+JPEG in the sweep directory. If W&B reports a finished run but its last step
+or final sketch is still missing, the checker records `pending_sync` and
+waits for W&B to update. It skips retraining when it finds saved results,
+a previously verified completion or a successful retry.
+
+For batches, pass `--count 5` to the printed command. Each batch checks failed
+assignments and leaves future work for later agents. Run the final check after
+the last batch, including when Slurm terminated the last agent. It also fills
+combinations that W&B never assigned. Replace `ENTITY/PROJECT/SWEEP_ID` with the
+path printed at registration.
+
+```bash
+python scripts/run_wandb_symmetry_sweep.py --repair ENTITY/PROJECT/SWEEP_ID
+```
+
+Use the same code, direct training configuration and shared experiment directory
+for all workers. They share a lock and retry counts in
+`experiments/symmetry_<sweep_id>/recovery.json`. The final check exits with an
+error if any results are missing. Set `--max-retries 0` with `--repair` for a
+read-only check of W&B. The plain `wandb agent` command skips these checks.
+
 Running the launcher again creates a new sweep. The defaults live in
 [config_files/symmetry_sweep.yaml](config_files/symmetry_sweep.yaml).
 Passing that YAML directly to `wandb sweep` runs its single-class example and
 skips the text file.
 
-In W&B, filter the sweep by `class_name` and sort by `lambda_symmetry`. Compare
-`symmetry_loss` and `sds_loss`, then use the `output` and `final_sketch`
-image panels to inspect the results. Each run logs a `symmetry_results` table
-with the available images at steps 1000, 2000, 3000 and the final sketch.
+In W&B, filter by `class_name` and sort by `lambda_symmetry`. To compare images,
+use a Media Browser panel for `output` with steps across the columns and runs
+down the rows. The `steps.save_steps` list in `run_direct.yaml` captures steps
+200, 500, 800, 1000, 1500, 2000, 3000 and 4000. Each run uploads the original JPEGs to
+**Files → jpg_logs** as it trains. The `symmetry_results` table shows the
+initial sketch, the saved steps and the final sketch together at the end.
 The final SVG is a W&B artifact. Local files are stored under
 `experiments/symmetry_<sweep_id>/<class>_lambda_<weight>_<run_id>/seed_<seed>/`.
 For the original local PNG comparisons, use `scripts/run_symmetry_sweep.py`.
